@@ -8,8 +8,8 @@
 // FF only ever starts a frame, so no value byte may be FF.
 // Byte values match the original iTwinkle Light 1.1.9 app and were tested on the tree.
 
-const fs = require('fs');
-const { execFile } = require('child_process');
+const path = require('path');
+const { fork } = require('child_process');
 
 const PLUGIN_NAME = 'homebridge-itwinkle-tree';
 const PLATFORM_NAME = 'ITwinkleTree';
@@ -20,6 +20,9 @@ const MIN_GAP_MS = 500;
 const STREAM_EXIT_GAP_MS = 1000;
 // Opening the RFCOMM device connects to the tree, which takes a few seconds.
 const CONNECT_SETTLE_MS = 1000;
+// A connection normally opens in 2 to 3 s. With the tree powered off the open never returns, so
+// give up on an attempt after this long.
+const CONNECT_TIMEOUT_MS = 10000;
 // When the tree cannot be reached (for example just powered on by a smart outlet and still
 // booting), keep retrying the connection this long before giving up.
 const CONNECT_RETRY_WINDOW_MS = 30000;
@@ -156,7 +159,9 @@ class TreeLink {
     this.log = log;
     this.device = device;
     this.idleMs = idleMs;
-    this.fd = null;
+    this.helper = null;
+    this.connecting = null;
+    this.writeId = 0;
     this.opening = null;
     this.queue = Promise.resolve();
     this.lastSend = 0;
@@ -188,7 +193,9 @@ class TreeLink {
   async close() {
     this.closed = true;
     this._clearIdle();
-    await this._closeFd();
+    this._closeHelper();
+    // An attempt still waiting for the tree is ended too, so nothing outlives Homebridge.
+    if (this.connecting) this.connecting.kill('SIGKILL');
   }
 
   async _sendNow(entries) {
@@ -208,9 +215,9 @@ class TreeLink {
       await this._write(buf, noGap);
     } catch (err) {
       // A failed connection has already been retried; only retry failed writes on an open link.
-      if (err.unreachable !== undefined) throw err;
+      if (err.unreachable !== undefined || this.closed) throw err;
       this.log.warn(`Write failed (${err.code || err.message}). Reconnecting to the tree...`);
-      await this._closeFd();
+      this._closeHelper();
       await this._write(buf, noGap);
     }
   }
@@ -230,20 +237,7 @@ class TreeLink {
     }
     const wait = gap - (Date.now() - this.lastSend);
     if (wait > 0) await sleep(wait);
-    const fd = this.fd;
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        const e = new Error(`write timed out after ${WRITE_TIMEOUT_MS / 1000} s`);
-        e.code = 'ETIMEDOUT';
-        // Closing the descriptor makes the next write reconnect.
-        if (this.fd === fd) { this.fd = null; fs.close(fd, () => {}); }
-        reject(e);
-      }, WRITE_TIMEOUT_MS);
-      fs.write(fd, buf, 0, buf.length, null, (err) => {
-        clearTimeout(timer);
-        if (err) reject(err); else resolve();
-      });
-    });
+    await this._helperWrite(buf);
     this.lastSend = Date.now();
     this.lastCmd = buf[1];
     this.log.debug(`Sent: ${[...buf].map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')}`);
@@ -251,7 +245,7 @@ class TreeLink {
 
   async _ensureOpen() {
     if (this.closed) throw new Error('Link closed (Homebridge is shutting down).');
-    if (this.fd !== null) return;
+    if (this.helper !== null) return;
     if (!this.opening) {
       this.opening = this._openWithRetry().finally(() => { this.opening = null; });
     }
@@ -274,6 +268,7 @@ class TreeLink {
         this.quickFailUntil = 0;
         return;
       } catch (err) {
+        if (this.closed) throw new Error('Link closed (Homebridge is shutting down).');
         if (err.fatal || Date.now() - start + CONNECT_RETRY_PAUSE_MS > window) {
           if (!err.fatal) this.quickFailUntil = Date.now() + CONNECT_RETRY_WINDOW_MS;
           const e = new Error(err.message);
@@ -286,43 +281,124 @@ class TreeLink {
     }
   }
 
+  // Starts the helper process that opens the device. Waits up to CONNECT_TIMEOUT_MS for it to
+  // report the connection, and kills it otherwise, since an open to a powered-off tree never
+  // returns.
   async _open() {
     this.log.info(`Connecting to the tree on ${this.device}...`);
-    const fd = await new Promise((resolve, reject) => {
-      fs.open(this.device, fs.constants.O_WRONLY | fs.constants.O_NOCTTY, (err, f) => (err ? reject(err) : resolve(f)));
-    }).catch((err) => {
-      if (err.code === 'EACCES') {
+    const helper = fork(path.join(__dirname, 'link-helper.js'), [this.device],
+      { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    this.connecting = helper;
+    helper.on('error', () => {});
+    helper.on('exit', () => {
+      if (this.helper === helper) this.helper = null;
+      if (helper.pending) {
+        const p = helper.pending;
+        helper.pending = null;
+        const e = new Error('connection to the tree was lost');
+        e.code = 'ECONNRESET';
+        p.reject(e);
+      }
+    });
+    helper.on('message', (msg) => {
+      if (msg && msg.type === 'ack' && helper.pending && helper.pending.id === msg.id) {
+        const p = helper.pending;
+        helper.pending = null;
+        if (msg.code) {
+          const e = new Error(msg.message || msg.code);
+          e.code = msg.code;
+          p.reject(e);
+        } else {
+          p.resolve();
+        }
+      }
+    });
+
+    const result = await new Promise((resolve) => {
+      const timer = setTimeout(() => finish({ type: 'timeout' }), CONNECT_TIMEOUT_MS);
+      const onMessage = (msg) => {
+        if (msg && (msg.type === 'open' || msg.type === 'error')) finish(msg);
+      };
+      const onExit = () => finish({ type: 'exit' });
+      const finish = (r) => {
+        clearTimeout(timer);
+        if (this.connecting === helper) this.connecting = null;
+        helper.off('message', onMessage);
+        helper.off('exit', onExit);
+        resolve(r);
+      };
+      helper.on('message', onMessage);
+      helper.on('exit', onExit);
+    });
+
+    if (result.type !== 'open') {
+      helper.kill('SIGKILL');
+      if (result.code === 'EACCES') {
         const e = new Error(`Permission denied opening ${this.device}. The homebridge user needs the dialout group, ` +
           'and the Homebridge service must be restarted (systemctl restart homebridge) after adding it.');
         e.fatal = true;
         throw e;
       }
-      if (err.code === 'ENOENT') {
+      if (result.code === 'ENOENT') {
         const e = new Error(`${this.device} does not exist. Bind the tree's serial port first ` +
           '(rfcomm bind).');
         e.fatal = true;
         throw e;
       }
-      throw new Error(`Could not connect to the tree on ${this.device} (${err.code || err.message}). ` +
-        'Check that the PC or phone is not connected to it, and that the tree is on.');
-    });
-    // Raw mode, so bytes such as 0A are not translated by the terminal layer.
-    await new Promise((resolve) => {
-      execFile('stty', ['-F', this.device, 'raw', '-echo'], (err) => {
-        if (err) this.log.warn(`stty raw failed: ${err.message}`);
-        resolve();
-      });
-    });
-    this.fd = fd;
+      const reason = result.type === 'timeout' ? `no answer within ${CONNECT_TIMEOUT_MS / 1000} s`
+        : (result.code || result.message || 'connection ended');
+      throw new Error(`Could not connect to the tree on ${this.device} (${reason}). ` +
+        'Check that the tree is powered on, and that the PC or phone is not connected to it.');
+    }
+    if (result.sttyError) this.log.warn(`stty raw failed: ${result.sttyError}`);
+    if (this.closed) {
+      helper.kill('SIGKILL');
+      throw new Error('Link closed (Homebridge is shutting down).');
+    }
+    this.helper = helper;
     await sleep(CONNECT_SETTLE_MS);
     this.log.info('Connected to the tree.');
   }
 
-  async _closeFd() {
-    if (this.fd === null) return;
-    const fd = this.fd;
-    this.fd = null;
-    await new Promise((resolve) => fs.close(fd, () => resolve()));
+  // Sends one frame through the helper and waits for it to be written. A write that does not
+  // finish within WRITE_TIMEOUT_MS ends the connection, so the next command reconnects.
+  _helperWrite(buf) {
+    const helper = this.helper;
+    if (!helper) {
+      const e = new Error('not connected');
+      e.code = 'ENOTCONN';
+      return Promise.reject(e);
+    }
+    const id = ++this.writeId;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (helper.pending && helper.pending.id === id) helper.pending = null;
+        if (this.helper === helper) this._closeHelper();
+        const e = new Error(`write timed out after ${WRITE_TIMEOUT_MS / 1000} s`);
+        e.code = 'ETIMEDOUT';
+        reject(e);
+      }, WRITE_TIMEOUT_MS);
+      helper.pending = {
+        id,
+        resolve: () => { clearTimeout(timer); resolve(); },
+        reject: (err) => { clearTimeout(timer); reject(err); },
+      };
+      try {
+        helper.send({ type: 'write', id, data: [...buf] });
+      } catch (err) {
+        helper.pending = null;
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+  }
+
+  // Ends the connection. Killing the helper closes the device, even if it is stuck.
+  _closeHelper() {
+    const helper = this.helper;
+    if (!helper) return;
+    this.helper = null;
+    helper.kill('SIGKILL');
   }
 
   _clearIdle() {
@@ -334,11 +410,11 @@ class TreeLink {
 
   _armIdle() {
     this._clearIdle();
-    if (this.holds > 0 || this.fd === null) return;
+    if (this.holds > 0 || this.helper === null) return;
     this.idleTimer = setTimeout(async () => {
       this.idleTimer = null;
       if (this.holds > 0) return;
-      await this._closeFd();
+      this._closeHelper();
       this.log.info('Released the tree after being idle.');
     }, this.idleMs);
   }

@@ -1,9 +1,14 @@
 # Changelog
 
+## 1.0.2
+
+- Fix: a connection attempt to a tree that was powered off could hang forever, so every later command waited behind it and Homebridge had to kill the child bridge on restart. This happened when a HomeKit group turned the smart plug and the Tree Color light off together. The serial device is now opened in a small helper process (link-helper.js) that the plugin kills if the tree does not answer within 10 seconds; the plugin then retries within its 30 second window and shows the controls as off.
+
 ## 1.0.1
 
 - Add the supports-hap keyword so Homebridge knows the plugin uses HAP (HomeKit), not Matter.
 - Settings schema: mark Name as required with a standard JSON Schema required list, as the Homebridge verification checks expect.
+
 ## 1.0.0
 
 First public release.

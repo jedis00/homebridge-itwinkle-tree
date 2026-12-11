@@ -176,7 +176,7 @@ The log should show:
 ## Behaviour worth knowing
 
 - **Connection handling.** The plugin connects on the first command (about 2 to 3 seconds), then keeps the connection for `idleReleaseMinutes` after the last command so follow-ups are fast. Animations hold the connection for as long as they run. Releasing does not stop what the tree is showing: patterns, songs and colors keep going.
-- **Tree powered by a smart plug.** If the tree has just been switched on, the plugin keeps retrying for up to 30 seconds while it boots, then sends the command. If the tree cannot be reached at all, the plugin turns its controls off in the Home app instead of showing a state the tree is not in.
+- **Tree powered by a smart plug.** If the tree has just been switched on, the plugin keeps retrying for up to 30 seconds while it boots, then sends the command. Each connection attempt gives up after 10 seconds, so turning the plug and the tree off together (for example in one HomeKit group) cannot leave the plugin waiting. If the tree cannot be reached at all, the plugin turns its controls off in the Home app instead of showing a state the tree is not in.
 - **HomeKit groups.** Turning a HomeKit group on turns every member on. If you group the tree with its smart plug, include only **Tree Color**, not the pattern and song switches.
 - **Switching an animation off.** Wander saves the color it was showing, and the Tree Color light updates to that color. Rainbow Flow and Rainbow Wipe turn the tree off and show the light as off.
 - **Renaming.** Changing the `name` setting renames the accessory and every control on the next restart. Names you edit yourself in the Home app are kept otherwise.

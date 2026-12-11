@@ -7,6 +7,7 @@
 - Bluetooth Classic, serial port profile (SPP) on RFCOMM channel 6. On Windows it appears as an outgoing COM port.
 - The app uses External Accessory protocol `com.kywooinno.itwinklelight50` (iOS only).
 - Connecting takes a few seconds. An idle link can drop; reconnecting works.
+- On Linux, opening the RFCOMM device while the tree is powered off blocks indefinitely (tested for 90 s). The plugin opens it in a separate process that it kills after 10 s.
 - Two frames that arrive close together: the tree acts on only one. Keep at least 0.5 s between frames (tested failure at a few milliseconds).
 
 ## Frame format
