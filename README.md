@@ -1,5 +1,7 @@
 # homebridge-itwinkle-tree
 
+[![verified-by-homebridge](https://img.shields.io/badge/homebridge-verified-blueviolet?color=%23491F59&style=flat)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
+
 Control an **iTwinkle Bluetooth Christmas tree** from Apple Home and Siri, through Homebridge.
 
 The tree's own iOS app, iTwinkle Light, has not been updated since 2015 and crashes on modern iPhones whenever Wi-Fi is on. This plugin replaces it: color, brightness, all 8 built-in patterns, the 8 songs stored on the tree, speaker volume, and new per-bulb rainbow animations the original app never had.
