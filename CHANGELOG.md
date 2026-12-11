@@ -1,0 +1,15 @@
+# Changelog
+
+## 1.0.0
+
+First public release.
+
+- Tree Color light: on/off, brightness and any color from the HomeKit color picker.
+- 8 built-in patterns as switches. Fade, Cascading, Sparkling and Steady use the light's color; Cascading and Sparkling start directly in it.
+- 3 per-bulb animations: Wander, Rainbow Flow and Rainbow Wipe.
+- 8 songs stored on the tree as switches, plus a Volume fan whose speed slider sets the speaker volume.
+- Holds the Bluetooth connection while in use and releases it after an idle period (configurable).
+- Retries for up to 30 s when the tree is still booting (for example powered by a smart plug), and shows the controls as off if it cannot be reached.
+- Enforces the tree's timing: 0.5 s between commands, 1 s when switching between per-bulb streams and built-in modes, configurable spacing for per-bulb frames.
+- Brightness and volume sliders are debounced; writes time out after 5 s and reconnect.
+- Linux only: the tree is reached through a BlueZ RFCOMM serial device such as /dev/rfcomm0.

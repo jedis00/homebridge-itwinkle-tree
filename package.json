@@ -1,0 +1,42 @@
+{
+  "name": "homebridge-itwinkle-tree",
+  "displayName": "iTwinkle Tree",
+  "version": "1.0.0",
+  "description": "Control the iTwinkle 00684 50L Bluetooth Christmas tree from Apple Home: color, patterns, songs, volume and per-bulb rainbow animations.",
+  "main": "index.js",
+  "license": "MIT",
+  "author": "jedis00",
+  "homepage": "https://github.com/jedis00/homebridge-itwinkle-tree#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jedis00/homebridge-itwinkle-tree.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jedis00/homebridge-itwinkle-tree/issues"
+  },
+  "files": [
+    "index.js",
+    "config.schema.json",
+    "docs/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "homebridge-plugin",
+    "homebridge",
+    "homekit",
+    "itwinkle",
+    "christmas",
+    "christmas-tree",
+    "bluetooth",
+    "rfcomm"
+  ],
+  "os": [
+    "linux"
+  ],
+  "engines": {
+    "homebridge": "^1.8.0 || ^2.0.0-beta.0",
+    "node": "^20.18.0 || ^22.12.0 || ^24.0.0 || ^26.0.0"
+  }
+}

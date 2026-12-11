@@ -1,0 +1,37 @@
+{
+  "pluginAlias": "ITwinkleTree",
+  "pluginType": "platform",
+  "singular": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Tree",
+        "required": true
+      },
+      "device": {
+        "title": "Serial device",
+        "type": "string",
+        "default": "/dev/rfcomm0",
+        "description": "RFCOMM device bound to the tree's serial port (channel 6)."
+      },
+      "bulbStepMs": {
+        "title": "Bulb frame interval (ms)",
+        "type": "integer",
+        "default": 35,
+        "minimum": 15,
+        "maximum": 200,
+        "description": "Time between single bulb updates in Rainbow Flow and Rainbow Wipe. Raise it if bulbs are missed; lower it for faster effects."
+      },
+      "idleReleaseMinutes": {
+        "title": "Release the tree after this many idle minutes",
+        "type": "integer",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 120
+      }
+    }
+  }
+}
