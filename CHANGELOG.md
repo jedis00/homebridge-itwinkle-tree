@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Add the supports-hap keyword so Homebridge knows the plugin uses HAP (HomeKit), not Matter.
+- Settings schema: mark Name as required with a standard JSON Schema required list, as the Homebridge verification checks expect.
 ## 1.0.0
 
 First public release.

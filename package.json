@@ -1,7 +1,7 @@
 {
   "name": "homebridge-itwinkle-tree",
   "displayName": "iTwinkle Tree",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Control the iTwinkle 00684 50L Bluetooth Christmas tree from Apple Home: color, patterns, songs, volume and per-bulb rainbow animations.",
   "main": "index.js",
   "license": "MIT",
@@ -24,6 +24,7 @@
   ],
   "keywords": [
     "homebridge-plugin",
+    "supports-hap",
     "homebridge",
     "homekit",
     "itwinkle",
